@@ -117,6 +117,7 @@ services:
     container_name: volla-ui
     volumes:
       - ./apps/volla-ui:/usr/share/nginx/html:ro
+      - ./apps/volla-ui.nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "4006:80"
     restart: unless-stopped
