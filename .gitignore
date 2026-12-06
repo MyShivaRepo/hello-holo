@@ -8,6 +8,7 @@ apps/*.webhapp
 apps/*.zip
 apps/*-ui/
 apps/kando-extract/
+apps/.volla-build/
 
 # NB : hrea.happ (racine) est VOLONTAIREMENT versionné — requis par le Dockerfile.
 

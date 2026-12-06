@@ -110,6 +110,17 @@ services:
       - "4005:80"
     restart: unless-stopped
 
+  # IHM de Volla Messages (Relay) — build SvelteKit patché depuis les sources
+  # (hors Launcher) servi en statique — expérimental.
+  volla-ui:
+    image: nginx:alpine
+    container_name: volla-ui
+    volumes:
+      - ./apps/volla-ui:/usr/share/nginx/html:ro
+    ports:
+      - "4006:80"
+    restart: unless-stopped
+
   # Portail / jump page : liens vers toutes les hApps du conducteur.
   portal:
     image: nginx:alpine

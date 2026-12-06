@@ -120,6 +120,29 @@ for entry in "${HAPPS[@]}"; do
 done
 
 # -----------------------------------------------------------------------------
+# 2bis. Volla Messages (Relay) — cas particulier : pas de .webhapp publié, donc
+#       backend .happ direct + IHM buildée depuis les sources (build-volla-ui.sh).
+# -----------------------------------------------------------------------------
+log "hApp : volla-messages (app-id: volla-relay)"
+VOLLA_HAPP_URL="https://github.com/holochain-apps/volla-messages/releases/download/happ-v0.11.0-dev.0/relay.happ"
+VOLLA_HAPP="apps/volla.happ"
+if [[ -s "$VOLLA_HAPP" ]]; then
+  step "$VOLLA_HAPP déjà présent."
+else
+  step "Téléchargement $VOLLA_HAPP_URL"
+  curl -L -sS --fail -o "$VOLLA_HAPP" "$VOLLA_HAPP_URL"
+fi
+step "Installation/activation du backend…"
+docker cp "$VOLLA_HAPP" "$CONDUCTOR":/data/volla.happ
+docker run --rm --network "container:$CONDUCTOR" \
+  -e HREA_ADMIN_URL="$ADMIN_URL" \
+  -e APP_ID=volla-relay -e HAPP_PATH=/data/volla.happ \
+  -v "$ROOT/client":/app -w /app "$NODE_IMG" node install-one.mjs
+step "Build de l'IHM depuis les sources (idempotent)…"
+bash apps/build-volla-ui.sh
+UI_SERVICES+=("volla-ui")
+
+# -----------------------------------------------------------------------------
 # 3. (Re)démarrer les sidecars nginx des IHM (bind-mount des dossiers patchés).
 # -----------------------------------------------------------------------------
 if [[ ${#UI_SERVICES[@]} -gt 0 ]]; then

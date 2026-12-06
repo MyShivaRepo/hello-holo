@@ -1,0 +1,107 @@
+diff --git a/ui/src/app.html b/ui/src/app.html
+index 7d4c1fe..cc128b8 100644
+--- a/ui/src/app.html
++++ b/ui/src/app.html
+@@ -13,11 +13,6 @@
+       type="font/ttf"
+       crossorigin
+     />
+-    <script>
+-      <!-- Workaround for https://bugs.launchpad.net/ubuntu/+source/webkit2gtk/+bug/2081166, remove this line when that bug is fixed and a new version of webkit2gtk-4.1 is released -->
+-
+-      WebAssembly.instantiate = () => {};
+-    </script>
+   </head>
+   <body data-sveltekit-preload-data="hover" data-theme="volla-theme" class="h-screen">
+     <div style="display: contents">%sveltekit.body%</div>
+diff --git a/ui/src/routes/+layout.svelte b/ui/src/routes/+layout.svelte
+index d8ec963..d4a1750 100644
+--- a/ui/src/routes/+layout.svelte
++++ b/ui/src/routes/+layout.svelte
+@@ -1,6 +1,6 @@
+ <script lang="ts">
+   import type { AgentPubKeyB64, AppClient, CellId } from "@holochain/client";
+-  import { AppWebsocket, CellType, encodeHashToBase64 } from "@holochain/client";
++  import { AppWebsocket, AdminWebsocket, CellType, encodeHashToBase64 } from "@holochain/client";
+   import { onMount, setContext } from "svelte";
+   import { t } from "$translations";
+   import { createSignalHandler } from "$store/SignalHandler";
+@@ -97,7 +97,39 @@
+       console.log("__HC_LAUNCHER_ENV__ is", window.__HC_LAUNCHER_ENV__);
+ 
+       // Connect to holochain
+-      client = await AppWebsocket.connect({ defaultTimeout: 30000 });
++      // --- hello-holo : bootstrap navigateur nu (hors Launcher/Tauri) ---
++      // Au lieu de compter sur __HC_LAUNCHER_ENV__ + signature du Launcher, on se
++      // connecte à l'admin pour émettre un token d'app et autoriser la signature
++      // des zome calls (crédentials stockés côté client par @holochain/client).
++      const _env = (window as any).__RELAY_ENV__ || {};
++      const _adminUrl = _env.adminUrl || "ws://localhost:4444";
++      const _appUrl = _env.appUrl || "ws://localhost:4455";
++      const _appId = _env.appId || "volla-relay";
++      const _admin = await AdminWebsocket.connect({ url: new URL(_adminUrl) });
++      (window as any).__RELAY_ADMIN__ = _admin;
++      const _issued = await _admin.issueAppAuthenticationToken({ installed_app_id: _appId });
++      client = await AppWebsocket.connect({
++        url: new URL(_appUrl),
++        token: _issued.token,
++        defaultTimeout: 30000,
++      });
++      // Autoriser la signature pour toutes les cellules déjà présentes (provisioned + clones).
++      {
++        const _info = await client.appInfo();
++        for (const _role of Object.keys(_info?.cell_info ?? {})) {
++          for (const _ci of _info.cell_info[_role]) {
++            const _cid = (_ci as any)?.value?.cell_id;
++            if (_cid) {
++              try {
++                await _admin.authorizeSigningCredentials(_cid);
++              } catch (e) {
++                console.warn("[hello-holo] authz cell échouée", e);
++              }
++            }
++          }
++        }
++      }
++      // --- fin bootstrap hello-holo ---
+ 
+       // Call 'ping' with very long timeout
+       // This should be the first zome call after the client connects,
+diff --git a/ui/src/store/RelayClient.ts b/ui/src/store/RelayClient.ts
+index a75584c..08623d7 100644
+--- a/ui/src/store/RelayClient.ts
++++ b/ui/src/store/RelayClient.ts
+@@ -38,6 +38,17 @@ export class RelayClient {
+     public provisionedRelayCellId: CellId,
+   ) {}
+ 
++  // hello-holo : autorise la signature des zome calls sur une clone cell nouvellement
++  // créée (hors Launcher). Sans ça, les appels sur la conversation seraient refusés.
++  private async _authorizeClone(cell: ClonedCell): Promise<void> {
++    try {
++      const admin = (globalThis as any)?.window?.__RELAY_ADMIN__;
++      if (admin && cell?.cell_id) await admin.authorizeSigningCredentials(cell.cell_id);
++    } catch (e) {
++      console.warn("[hello-holo] authz clone échouée", e);
++    }
++  }
++
+   async createProfile(cellId: CellId, payload: Profile): Promise<Record> {
+     return this.client.callZome({
+       cell_id: cellId,
+@@ -143,6 +154,7 @@ export class RelayClient {
+       modifiers,
+     });
+ 
++    await this._authorizeClone(cellInfo);
+     return cellInfo;
+   }
+ 
+@@ -162,6 +174,7 @@ export class RelayClient {
+       modifiers,
+     });
+ 
++    await this._authorizeClone(cellInfo);
+     return cellInfo;
+   }
+ 

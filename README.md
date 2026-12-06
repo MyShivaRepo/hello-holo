@@ -19,7 +19,7 @@ le navigateur via un **portail** unique.
 | Orchestration | `docker compose` (conducteur + sidecars UI) |
 | Plateforme | testé sur macOS Apple Silicon (images en `linux/amd64`, émulation Rosetta) |
 
-Le conducteur héberge **5 hApps** (dont **4 avec interface graphique**), plus un
+Le conducteur héberge **6 hApps** (dont **5 avec interface graphique**), plus un
 **viewer réseau** et un **portail**.
 
 ## Prérequis
@@ -42,10 +42,11 @@ Puis ouvre le **portail** :
 
 > Le cœur (conducteur + **hREA** + viewer + portail) est reconstitué par
 > `docker compose up -d`. Les **hApps supplémentaires** (`kando`,
-> `talking-stickies`, `emergence`, `gamez`) et leurs **IHM patchées** sont des
-> artefacts dérivés (`.gitignore`) ; **`apps/provision.sh`** les re-télécharge
-> (versions épinglées), les installe et patche leurs interfaces. Le script est
-> **idempotent** : on peut le relancer sans risque.
+> `talking-stickies`, `emergence`, `gamez`, `volla-relay`) et leurs **IHM
+> (patchées ou buildées)** sont des artefacts dérivés (`.gitignore`) ;
+> **`apps/provision.sh`** les re-télécharge (versions épinglées), les installe et
+> (re)génère leurs interfaces. Le script est **idempotent** : on peut le relancer
+> sans risque.
 
 Pour tout arrêter (les données persistent dans le volume `hrea-data`) :
 
@@ -71,13 +72,14 @@ Tous les points d'accès sont dans la plage **4000‑4999**.
 | `4003` | **hREA** — console + API GraphQL + GraphiQL | ✅ |
 | `4004` | **TalkingStickies** — notes/post-its collaboratifs | ✅ |
 | `4005` | **Emergence** — sessions, personnes, notes | ✅ |
+| `4006` | **Volla Messages** — messagerie chiffrée pair-à-pair (Relay) | ✅ |
 | `4444` | Conducteur — **admin** WebSocket | — |
 | `4445` | Conducteur — **app** WebSocket (écoute locale) | — |
 | `4455` | Conducteur — **app** WebSocket ré-exposé `0.0.0.0` (relais socat) | — |
 
 ## hApps installées dans le conducteur
 
-Les **5 hApps** hébergées par le même conducteur (versions épinglées, cf. le
+Les **6 hApps** hébergées par le même conducteur (versions épinglées, cf. le
 catalogue en tête de `apps/provision.sh`) :
 
 | `installed_app_id` | Version | IHM | Description |
@@ -86,10 +88,14 @@ catalogue en tête de `apps/provision.sh`) :
 | `kando` | `v0.17.5` | `:4002` | Kanban temps réel (basé sur `syn`) |
 | `talking-stickies` | `v0.15.2` | `:4004` | Post-its/notes collaboratifs |
 | `emergence` | `v0.5.1` | `:4005` | Sessions / unconférences |
+| `volla-relay` | `happ-v0.11.0-dev.0` | `:4006` | Messagerie chiffrée pair-à-pair (Relay) — IHM buildée depuis les sources |
 | `gamez` | `v0.9.3` | — | Installée et active, mais **sans IHM web** ici (voir *Limites*) |
 
-> `hrea` est intégrée à l'image du conducteur ; les 4 autres sont provisionnées
-> par **`apps/provision.sh`** (voir *Provisioning turnkey*).
+> `hrea` est intégrée à l'image du conducteur ; les 5 autres sont provisionnées
+> par **`apps/provision.sh`** (voir *Provisioning turnkey*). **Volla Messages** est
+> un cas particulier : pas de `.webhapp` publié, donc backend `.happ` direct + IHM
+> **buildée depuis les sources** (`apps/build-volla-ui.sh`, commit épinglé + patch
+> `apps/volla-ui.patch`).
 
 ## Composants (arborescence)
 
@@ -135,6 +141,13 @@ Le script **`apps/provision.sh`** reconstitue l'état complet de façon
 installe chaque backend dans le conducteur, puis extrait/patche les IHM et
 démarre leurs sidecars. Le catalogue des hApps (URLs, `installed_app_id`, seed,
 port d'IHM) est défini en tête du script.
+
+Cas particulier **Volla Messages** : le script télécharge son backend `.happ`
+(release `happ-v0.11.0-dev.0`), l'installe, puis appelle
+**`apps/build-volla-ui.sh`** qui **reconstruit l'IHM depuis les sources**
+(SvelteKit, commit épinglé + patch versionné `apps/volla-ui.patch` pour un
+navigateur nu). Ce build est **idempotent** (marqueur `apps/volla-ui/.built`,
+`--force` pour reconstruire).
 
 ## Ajouter une hApp (ponctuel)
 
